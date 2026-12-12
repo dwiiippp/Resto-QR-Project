@@ -1,7 +1,7 @@
+import { supabase } from './supabase';
 import { getMenuItemById } from './menu';
 
 export type PaymentMethod = 'online' | 'cashier';
-
 export type OrderStatus = 'pending' | 'preparing' | 'ready' | 'completed' | 'cancelled';
 
 export interface OrderItem {
@@ -26,16 +26,32 @@ export interface CreateOrderInput {
   paymentMethod: PaymentMethod;
 }
 
-export class OrderStore {
-  private orders: Order[] = [];
-  private nextId = 1;
+// In-memory fallback for tests when Supabase is unavailable
+let memoryOrders: Order[] = [];
+let memoryId = 1;
 
-  createOrder(input: CreateOrderInput): Order {
+export function resetMemoryStore() {
+  memoryOrders = [];
+  memoryId = 1;
+}
+
+export class OrderStore {
+  private restaurantId: string;
+  private useMemory: boolean;
+
+  constructor(restaurantId: string = 'test-restaurant', useMemory: boolean = false) {
+    this.restaurantId = restaurantId;
+    this.useMemory = useMemory || !process.env.NEXT_PUBLIC_SUPABASE_URL;
+  }
+
+  async createOrder(input: CreateOrderInput): Promise<Order> {
     if (input.items.length === 0) {
       throw new Error('Order must contain at least one item');
     }
 
-    const total = input.items.reduce((sum, item) => {
+    // Calculate total
+    let total = 0;
+    for (const item of input.items) {
       const menuItem = getMenuItemById(item.menuItemId);
       if (!menuItem) {
         throw new Error(`Unknown menu item: ${item.menuItemId}`);
@@ -43,53 +59,177 @@ export class OrderStore {
       if (!menuItem.available) {
         throw new Error(`Menu item not available: ${menuItem.name}`);
       }
-      return sum + menuItem.price * item.quantity;
-    }, 0);
+      total += menuItem.price * item.quantity;
+    }
 
-    const order: Order = {
-      id: `order-${this.nextId++}`,
-      tableId: input.tableId,
-      items: [...input.items],
-      paymentMethod: input.paymentMethod,
-      status: 'pending',
-      paid: false,
-      total,
-      createdAt: new Date(),
+    if (this.useMemory) {
+      const order: Order = {
+        id: `order-${memoryId++}`,
+        tableId: input.tableId,
+        items: input.items,
+        paymentMethod: input.paymentMethod,
+        status: 'pending',
+        paid: false,
+        total,
+        createdAt: new Date(),
+      };
+      memoryOrders.push(order);
+      return order;
+    }
+
+    // Insert order
+    const { data: orderData, error: orderError } = await supabase
+      .from('orders')
+      .insert({
+        restaurant_id: this.restaurantId,
+        table_id: input.tableId,
+        payment_method: input.paymentMethod,
+        total,
+        status: 'pending',
+      })
+      .select()
+      .single();
+
+    if (orderError) throw orderError;
+
+    // Insert order items
+    for (const item of input.items) {
+      const { error: itemError } = await supabase
+        .from('order_items')
+        .insert({
+          order_id: orderData.id,
+          menu_item_id: item.menuItemId,
+          quantity: item.quantity,
+        });
+
+      if (itemError) throw itemError;
+    }
+
+    return this.mapOrder(orderData, input.items);
+  }
+
+  async getOrders(): Promise<Order[]> {
+    if (this.useMemory) {
+      return [...memoryOrders];
+    }
+
+    const { data, error } = await supabase
+      .from('orders')
+      .select('*')
+      .eq('restaurant_id', this.restaurantId);
+
+    if (error) throw error;
+
+    const orders: Order[] = [];
+    for (const orderData of data || []) {
+      const items = await this.getOrderItems(orderData.id);
+      orders.push(this.mapOrder(orderData, items));
+    }
+    return orders;
+  }
+
+  async getOrdersByStatus(status: OrderStatus): Promise<Order[]> {
+    const orders = await this.getOrders();
+    return orders.filter(o => o.status === status);
+  }
+
+  async getOrdersByTable(tableId: string): Promise<Order[]> {
+    const orders = await this.getOrders();
+    return orders.filter(o => o.tableId === tableId);
+  }
+
+  async getOrderById(id: string): Promise<Order | undefined> {
+    if (this.useMemory) {
+      return memoryOrders.find(o => o.id === id);
+    }
+
+    const { data, error } = await supabase
+      .from('orders')
+      .select('*')
+      .eq('id', id)
+      .single();
+
+    if (error) return undefined;
+
+    const items = await this.getOrderItems(id);
+    return this.mapOrder(data, items);
+  }
+
+  async updateStatus(id: string, status: OrderStatus): Promise<Order | undefined> {
+    if (this.useMemory) {
+      const order = memoryOrders.find(o => o.id === id);
+      if (order) {
+        order.status = status;
+        return { ...order };
+      }
+      return undefined;
+    }
+
+    const { data, error } = await supabase
+      .from('orders')
+      .update({ status, updated_at: new Date() })
+      .eq('id', id)
+      .select()
+      .single();
+
+    if (error) return undefined;
+
+    const items = await this.getOrderItems(id);
+    return this.mapOrder(data, items);
+  }
+
+  async markPaid(id: string): Promise<Order | undefined> {
+    if (this.useMemory) {
+      const order = memoryOrders.find(o => o.id === id);
+      if (order) {
+        order.paid = true;
+        return { ...order };
+      }
+      return undefined;
+    }
+
+    const { data, error } = await supabase
+      .from('orders')
+      .update({ paid: true, updated_at: new Date() })
+      .eq('id', id)
+      .select()
+      .single();
+
+    if (error) return undefined;
+
+    const items = await this.getOrderItems(id);
+    return this.mapOrder(data, items);
+  }
+
+  private async getOrderItems(orderId: string): Promise<OrderItem[]> {
+    if (this.useMemory) {
+      const order = memoryOrders.find(o => o.id === orderId);
+      return order ? [...order.items] : [];
+    }
+
+    const { data, error } = await supabase
+      .from('order_items')
+      .select('*')
+      .eq('order_id', orderId);
+
+    if (error) return [];
+
+    return data.map((item: any) => ({
+      menuItemId: item.menu_item_id,
+      quantity: item.quantity,
+    }));
+  }
+
+  private mapOrder(data: any, items: OrderItem[]): Order {
+    return {
+      id: data.id,
+      tableId: data.table_id,
+      items,
+      paymentMethod: data.payment_method,
+      status: data.status,
+      paid: data.paid,
+      total: data.total,
+      createdAt: new Date(data.created_at),
     };
-
-    this.orders.push(order);
-    return order;
-  }
-
-  getOrders(): Order[] {
-    return [...this.orders];
-  }
-
-  getOrdersByTable(tableId: string): Order[] {
-    return this.orders.filter(order => order.tableId === tableId);
-  }
-
-  getOrdersByStatus(status: OrderStatus): Order[] {
-    return this.orders.filter(order => order.status === status);
-  }
-
-  getOrderById(id: string): Order | undefined {
-    return this.orders.find(order => order.id === id);
-  }
-
-  updateStatus(id: string, status: OrderStatus): Order | undefined {
-    const order = this.getOrderById(id);
-    if (order) {
-      order.status = status;
-    }
-    return order;
-  }
-
-  markPaid(id: string): Order | undefined {
-    const order = this.getOrderById(id);
-    if (order) {
-      order.paid = true;
-    }
-    return order;
   }
 }

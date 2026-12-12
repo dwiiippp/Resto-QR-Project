@@ -1,46 +1,79 @@
 'use client';
 
 import { useState, useEffect } from 'react';
-import { OrderStore, Order, OrderStatus } from '@/lib/orderStore';
+import { supabase } from '@/lib/supabase';
 import { formatPrice } from '@/lib/cart';
-import { MENU_DATA } from '@/lib/menu';
 
-const globalStore = new OrderStore();
+interface Order {
+  id: string;
+  table_id: string;
+  status: string;
+  payment_method: string;
+  paid: boolean;
+  total: number;
+  created_at: string;
+}
 
 export default function AdminPage() {
   const [orders, setOrders] = useState<Order[]>([]);
-  const [filter, setFilter] = useState<OrderStatus | 'all'>('all');
+  const [filter, setFilter] = useState<string>('all');
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+  const [restaurantId, setRestaurantId] = useState<string>('');
 
-  const refreshOrders = () => {
-    const all = globalStore.getOrders();
-    if (filter === 'all') {
-      setOrders(all);
-    } else {
-      setOrders(globalStore.getOrdersByStatus(filter));
+  useEffect(() => {
+    const fetchRestaurantAndOrders = async () => {
+      try {
+        // Get restaurant
+        const { data: restData, error: restError } = await supabase.from('restaurants').select('id').single();
+        if (restError) throw restError;
+        setRestaurantId(restData.id);
+
+        // Get orders
+        const { data: orderData, error: orderError } = await supabase
+          .from('orders')
+          .select('*')
+          .eq('restaurant_id', restData.id);
+
+        if (orderError) throw orderError;
+        setOrders(orderData || []);
+      } catch (err) {
+        setError('Failed to load orders');
+        console.error(err);
+      } finally {
+        setLoading(false);
+      }
+    };
+
+    fetchRestaurantAndOrders();
+  }, []);
+
+  const handleStatusChange = async (orderId: string, newStatus: string) => {
+    const { error } = await supabase
+      .from('orders')
+      .update({ status: newStatus, updated_at: new Date() })
+      .eq('id', orderId);
+
+    if (!error) {
+      setOrders(orders.map(o => (o.id === orderId ? { ...o, status: newStatus } : o)));
     }
   };
 
-  useEffect(() => {
-    refreshOrders();
-    const interval = setInterval(refreshOrders, 5000);
-    return () => clearInterval(interval);
-  }, [filter]);
+  const handleMarkPaid = async (orderId: string) => {
+    const { error } = await supabase
+      .from('orders')
+      .update({ paid: true })
+      .eq('id', orderId);
 
-  const handleStatusChange = (orderId: string, status: OrderStatus) => {
-    globalStore.updateStatus(orderId, status);
-    refreshOrders();
+    if (!error) {
+      setOrders(orders.map(o => (o.id === orderId ? { ...o, paid: true } : o)));
+    }
   };
 
-  const handleMarkPaid = (orderId: string) => {
-    globalStore.markPaid(orderId);
-    refreshOrders();
-  };
+  const filteredOrders =
+    filter === 'all' ? orders : orders.filter(o => o.status === filter);
 
-  const getMenuItemName = (id: string) => {
-    return MENU_DATA.find(m => m.id === id)?.name || id;
-  };
-
-  const statusColors: Record<OrderStatus, string> = {
+  const statusColors: Record<string, string> = {
     pending: 'bg-yellow-100 text-yellow-800',
     preparing: 'bg-blue-100 text-blue-800',
     ready: 'bg-green-100 text-green-800',
@@ -48,7 +81,7 @@ export default function AdminPage() {
     cancelled: 'bg-red-100 text-red-800',
   };
 
-  const statusLabels: Record<OrderStatus, string> = {
+  const statusLabels: Record<string, string> = {
     pending: 'Menunggu',
     preparing: 'Diproses',
     ready: 'Siap',
@@ -56,68 +89,66 @@ export default function AdminPage() {
     cancelled: 'Dibatalkan',
   };
 
+  if (loading) return <div className="p-8 text-center">Loading...</div>;
+  if (error) return <div className="p-8 text-center text-red-400">{error}</div>;
+
   return (
-    <div className="min-h-screen bg-gray-100">
-      <div className="bg-blue-800 text-white p-4">
-        <h1 className="text-2xl font-bold">Admin Dashboard</h1>
-        <p className="text-sm">Kelola pesanan restoran</p>
+    <div className="min-h-screen bg-[#0a0a0a]">
+      <div className="bg-[#1a1a1a] text-[#f5f5f5] p-4 border-b border-[#333333]">
+        <h1 className="text-2xl font-serif font-bold">Admin Dashboard</h1>
+        <p className="text-sm text-[#b0b0b0]">Kelola pesanan restoran</p>
       </div>
 
       <div className="p-4 max-w-6xl mx-auto">
         <div className="mb-4 flex gap-2 flex-wrap">
           <button
             onClick={() => setFilter('all')}
-            className={`px-4 py-2 rounded font-semibold ${filter === 'all' ? 'bg-blue-600 text-white' : 'bg-white border'}`}
+            className={`px-4 py-2 rounded font-semibold ${
+              filter === 'all' ? 'bg-[#d4af37] text-[#0a0a0a]' : 'bg-[#2a2a2a] text-[#f5f5f5] border border-[#333333]'
+            }`}
           >
             Semua
           </button>
-          {(['pending', 'preparing', 'ready', 'completed'] as OrderStatus[]).map(s => (
+          {['pending', 'preparing', 'ready', 'completed'].map(s => (
             <button
               key={s}
               onClick={() => setFilter(s)}
-              className={`px-4 py-2 rounded font-semibold ${filter === s ? 'bg-blue-600 text-white' : 'bg-white border'}`}
+              className={`px-4 py-2 rounded font-semibold ${
+                filter === s ? 'bg-[#d4af37] text-[#0a0a0a]' : 'bg-[#2a2a2a] text-[#f5f5f5] border border-[#333333]'
+              }`}
             >
               {statusLabels[s]}
             </button>
           ))}
         </div>
 
-        {orders.length === 0 ? (
-          <div className="bg-white rounded-lg shadow p-8 text-center text-gray-500">
+        {filteredOrders.length === 0 ? (
+          <div className="bg-[#1a1a1a] rounded-lg border border-[#333333] p-8 text-center text-[#b0b0b0]">
             Tidak ada pesanan
           </div>
         ) : (
           <div className="space-y-4">
-            {orders.map(order => (
-              <div key={order.id} className="bg-white rounded-lg shadow p-4">
+            {filteredOrders.map(order => (
+              <div key={order.id} className="bg-[#1a1a1a] rounded-lg border border-[#333333] p-4">
                 <div className="flex justify-between items-start mb-3">
                   <div>
-                    <span className="font-bold text-lg">Meja {order.tableId}</span>
-                    <span className="ml-2 text-sm text-gray-500">{order.id}</span>
+                    <span className="font-bold text-lg">Meja</span>
+                    <span className="ml-2 text-sm text-[#b0b0b0]">{order.id}</span>
                   </div>
                   <span className={`px-3 py-1 rounded-full text-sm font-semibold ${statusColors[order.status]}`}>
                     {statusLabels[order.status]}
                   </span>
                 </div>
 
-                <div className="mb-3">
-                  <ul className="text-sm space-y-1">
-                    {order.items.map((item, idx) => (
-                      <li key={idx} className="flex justify-between">
-                        <span>{getMenuItemName(item.menuItemId)} x{item.quantity}</span>
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-
-                <div className="flex justify-between items-center border-t pt-3">
+                <div className="flex justify-between items-center border-t border-[#333333] pt-3">
                   <div className="flex gap-2 items-center">
-                    <span className="font-bold text-blue-600">{formatPrice(order.total)}</span>
-                    <span className={`text-xs px-2 py-1 rounded ${order.paid ? 'bg-green-100 text-green-800' : 'bg-yellow-100 text-yellow-800'}`}>
+                    <span className="font-bold text-[#d4af37]">{formatPrice(order.total)}</span>
+                    <span
+                      className={`text-xs px-2 py-1 rounded ${
+                        order.paid ? 'bg-green-900 text-green-300' : 'bg-yellow-900 text-yellow-300'
+                      }`}
+                    >
                       {order.paid ? 'Lunas' : 'Belum Bayar'}
-                    </span>
-                    <span className="text-xs px-2 py-1 rounded bg-gray-100">
-                      {order.paymentMethod === 'online' ? 'QRIS' : 'Kasir'}
                     </span>
                   </div>
 
@@ -125,18 +156,20 @@ export default function AdminPage() {
                     {!order.paid && (
                       <button
                         onClick={() => handleMarkPaid(order.id)}
-                        className="px-3 py-1 bg-green-500 text-white rounded text-sm font-semibold hover:bg-green-600"
+                        className="px-3 py-1 bg-[#d4af37] text-[#0a0a0a] rounded text-sm font-semibold"
                       >
                         Tandai Lunas
                       </button>
                     )}
                     <select
                       value={order.status}
-                      onChange={e => handleStatusChange(order.id, e.target.value as OrderStatus)}
-                      className="border rounded px-2 py-1 text-sm"
+                      onChange={e => handleStatusChange(order.id, e.target.value)}
+                      className="border border-[#333333] rounded px-2 py-1 text-sm"
                     >
-                      {(['pending', 'preparing', 'ready', 'completed', 'cancelled'] as OrderStatus[]).map(s => (
-                        <option key={s} value={s}>{statusLabels[s]}</option>
+                      {['pending', 'preparing', 'ready', 'completed', 'cancelled'].map(s => (
+                        <option key={s} value={s}>
+                          {statusLabels[s]}
+                        </option>
                       ))}
                     </select>
                   </div>
