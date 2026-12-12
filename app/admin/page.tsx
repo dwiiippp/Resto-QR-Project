@@ -6,6 +6,7 @@ import { formatPrice } from '@/lib/cart';
 
 interface Order {
   id: string;
+  restaurant_id: string;
   table_id: string;
   status: string;
   payment_method: string;
@@ -20,6 +21,7 @@ export default function AdminPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [restaurantId, setRestaurantId] = useState<string>('');
+  const [liveStatus, setLiveStatus] = useState('connected');
 
   useEffect(() => {
     const fetchRestaurantAndOrders = async () => {
@@ -37,6 +39,32 @@ export default function AdminPage() {
 
         if (orderError) throw orderError;
         setOrders(orderData || []);
+
+        // Subscribe to realtime
+        const channel = supabase
+          .channel(`orders:${restData.id}`)
+          .on(
+            'postgres_changes',
+            { event: '*', schema: 'public', table: 'orders', filter: `restaurant_id=eq.${restData.id}` },
+            (payload: any) => {
+              const event = (payload.eventType || 'INSERT').toUpperCase();
+              if (event === 'DELETE') {
+                setOrders(prev => prev.filter(o => o.id !== payload.old.id));
+              } else if (event === 'UPDATE') {
+                setOrders(prev => prev.map(o => (o.id === payload.new.id ? payload.new : o)));
+              } else {
+                setOrders(prev => [payload.new, ...prev]);
+              }
+              setLiveStatus('live');
+            }
+          )
+          .subscribe((status: string) => {
+            setLiveStatus(status === 'SUBSCRIBED' ? 'connected' : 'disconnected');
+          });
+
+        return () => {
+          supabase.removeChannel(channel);
+        };
       } catch (err) {
         setError('Failed to load orders');
         console.error(err);
@@ -70,8 +98,7 @@ export default function AdminPage() {
     }
   };
 
-  const filteredOrders =
-    filter === 'all' ? orders : orders.filter(o => o.status === filter);
+  const filteredOrders = filter === 'all' ? orders : orders.filter(o => o.status === filter);
 
   const statusColors: Record<string, string> = {
     pending: 'bg-yellow-100 text-yellow-800',
@@ -95,8 +122,16 @@ export default function AdminPage() {
   return (
     <div className="min-h-screen bg-[#0a0a0a]">
       <div className="bg-[#1a1a1a] text-[#f5f5f5] p-4 border-b border-[#333333]">
-        <h1 className="text-2xl font-serif font-bold">Admin Dashboard</h1>
-        <p className="text-sm text-[#b0b0b0]">Kelola pesanan restoran</p>
+        <div className="flex justify-between items-start">
+          <div>
+            <h1 className="text-2xl font-serif font-bold">Admin Dashboard</h1>
+            <p className="text-sm text-[#b0b0b0]">Kelola pesanan restoran</p>
+          </div>
+          <div className="text-right">
+            <p className="text-xs text-[#888]">Status: {liveStatus}</p>
+            <p className="text-xs text-[#d4af37]">{orders.length} pesanan aktif</p>
+          </div>
+        </div>
       </div>
 
       <div className="p-4 max-w-6xl mx-auto">
@@ -133,7 +168,7 @@ export default function AdminPage() {
                 <div className="flex justify-between items-start mb-3">
                   <div>
                     <span className="font-bold text-lg">Meja</span>
-                    <span className="ml-2 text-sm text-[#b0b0b0]">{order.id}</span>
+                    <span className="ml-2 text-sm text-[#b0b0b0]">{order.table_id}</span>
                   </div>
                   <span className={`px-3 py-1 rounded-full text-sm font-semibold ${statusColors[order.status]}`}>
                     {statusLabels[order.status]}

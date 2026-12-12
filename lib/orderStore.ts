@@ -66,6 +66,7 @@ export class OrderStore {
     if (this.useMemory) {
       const order: Order = {
         id: `order-${memoryId++}`,
+        restaurantId: this.restaurantId,
         tableId: input.tableId,
         items: input.items,
         paymentMethod: input.paymentMethod,
@@ -224,6 +225,7 @@ export class OrderStore {
   private mapOrder(data: any, items: OrderItem[]): Order {
     return {
       id: data.id,
+      restaurantId: data.restaurant_id || this.restaurantId,
       tableId: data.table_id,
       items,
       paymentMethod: data.payment_method,
