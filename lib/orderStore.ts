@@ -69,6 +69,10 @@ export class OrderStore {
     return this.orders.filter(order => order.tableId === tableId);
   }
 
+  getOrdersByStatus(status: OrderStatus): Order[] {
+    return this.orders.filter(order => order.status === status);
+  }
+
   getOrderById(id: string): Order | undefined {
     return this.orders.find(order => order.id === id);
   }
