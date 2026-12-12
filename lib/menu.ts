@@ -1,3 +1,5 @@
+import { supabase } from './supabase';
+
 export interface MenuItem {
   id: string;
   name: string;
@@ -7,6 +9,7 @@ export interface MenuItem {
   available: boolean;
   image_url: string;
   imageUrl?: string;
+  restaurant_id?: string;
 }
 
 export const MENU_DATA: MenuItem[] = [
@@ -18,6 +21,7 @@ export const MENU_DATA: MenuItem[] = [
     category: 'Makanan',
     available: true,
     image_url: '',
+    imageUrl: '',
   },
   {
     id: 'm2',
@@ -27,6 +31,7 @@ export const MENU_DATA: MenuItem[] = [
     category: 'Makanan',
     available: true,
     image_url: '',
+    imageUrl: '',
   },
   {
     id: 'm3',
@@ -36,6 +41,7 @@ export const MENU_DATA: MenuItem[] = [
     category: 'Makanan',
     available: true,
     image_url: '',
+    imageUrl: '',
   },
   {
     id: 'm4',
@@ -45,54 +51,19 @@ export const MENU_DATA: MenuItem[] = [
     category: 'Makanan',
     available: true,
     image_url: '',
+    imageUrl: '',
   },
   {
     id: 'm5',
     name: 'Es Teh Manis',
     description: 'Teh manis dingin',
-    price: 8000,
+    price: 10000,
     category: 'Minuman',
     available: true,
     image_url: '',
-  },
-  {
-    id: 'm6',
-    name: 'Es Jeruk',
-    description: 'Jeruk segar dengan es',
-    price: 12000,
-    category: 'Minuman',
-    available: true,
-    image_url: '',
-  },
-  {
-    id: 'm7',
-    name: 'Air Mineral',
-    description: 'Air mineral 600ml',
-    price: 6000,
-    category: 'Minuman',
-    available: true,
-    image_url: '',
-  },
-  {
-    id: 'm8',
-    name: 'Pisang Goreng',
-    description: 'Pisang goreng dengan topping keju',
-    price: 20000,
-    category: 'Camilan',
-    available: true,
-    image_url: '',
+    imageUrl: '',
   },
 ];
-
-export function getMenuByCategory(): Record<string, MenuItem[]> {
-  return MENU_DATA.reduce((acc, item) => {
-    if (!acc[item.category]) {
-      acc[item.category] = [];
-    }
-    acc[item.category].push(item);
-    return acc;
-  }, {} as Record<string, MenuItem[]>);
-}
 
 export function getMenuItemById(id: string): MenuItem | undefined {
   const item = MENU_DATA.find(item => item.id === id);
@@ -106,6 +77,42 @@ export function updateMenuItemImage(id: string, imageUrl: string): boolean {
   const item = MENU_DATA.find(item => item.id === id);
   if (!item) return false;
   item.image_url = imageUrl;
-  (item as MenuItem).imageUrl = imageUrl;
+  item.imageUrl = imageUrl;
   return true;
+}
+
+export function getMenuByCategory(category: string): MenuItem[] {
+  return MENU_DATA.filter(item => item.category === category);
+}
+
+export async function fetchMenuItems(restaurantId: string): Promise<MenuItem[]> {
+  const { data, error } = await supabase
+    .from('menu_items')
+    .select('*')
+    .eq('restaurant_id', restaurantId);
+
+  if (error || !data || data.length === 0) {
+    return MENU_DATA;
+  }
+
+  return data.map((item: any) => ({
+    ...item,
+    image_url: item.image_url || '',
+    imageUrl: item.image_url || '',
+  }));
+}
+
+export async function updateMenuItem(id: string, updates: Partial<MenuItem>): Promise<void> {
+  const { error } = await supabase
+    .from('menu_items')
+    .update(updates)
+    .eq('id', id);
+
+  if (error) {
+    // Fallback for memory store
+    const item = MENU_DATA.find(i => i.id === id);
+    if (item) {
+      Object.assign(item, updates);
+    }
+  }
 }
