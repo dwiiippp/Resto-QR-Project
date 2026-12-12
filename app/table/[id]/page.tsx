@@ -26,7 +26,12 @@ export default function TablePage({ params }: { params: { id: string } }) {
     fetchRestaurant();
   }, []);
 
-  const categoryMap = getMenuByCategory();
+  const menuItems = MENU_DATA;
+  const categoryMap = menuItems.reduce((acc, item) => {
+    if (!acc[item.category]) acc[item.category] = [];
+    acc[item.category].push(item);
+    return acc;
+  }, {} as Record<string, typeof MENU_DATA>);
   const categories = Object.keys(categoryMap);
   const itemsInCategory = categoryMap[selectedCategory] || [];
 
