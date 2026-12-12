@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useEffect } from 'react';
+import { useRouter } from 'next/navigation';
 import { supabase } from '@/lib/supabase';
 import { formatPrice } from '@/lib/cart';
 import { MenuManagement } from '@/components/MenuManagement';
@@ -17,6 +18,7 @@ interface Order {
 }
 
 export default function AdminPage() {
+  const router = useRouter();
   const [orders, setOrders] = useState<Order[]>([]);
   const [filter, setFilter] = useState<string>('all');
   const [activeTab, setActiveTab] = useState<'orders' | 'menu'>('orders');
@@ -26,7 +28,14 @@ export default function AdminPage() {
   const [liveStatus, setLiveStatus] = useState('connected');
 
   useEffect(() => {
-    const fetchRestaurantAndOrders = async () => {
+    const checkAuthAndFetch = async () => {
+      // Auth guard: redirect to login if not authenticated
+      const { data: { session } } = await supabase.auth.getSession();
+      if (!session) {
+        router.replace('/admin/login');
+        return;
+      }
+
       try {
         const { data: restData, error: restError } = await supabase.from('restaurants').select('id').single();
         if (restError) throw restError;
@@ -72,8 +81,13 @@ export default function AdminPage() {
       }
     };
 
-    fetchRestaurantAndOrders();
-  }, []);
+    checkAuthAndFetch();
+  }, [router]);
+
+  const handleLogout = async () => {
+    await supabase.auth.signOut();
+    router.replace('/admin/login');
+  };
 
   const handleStatusChange = async (orderId: string, newStatus: string) => {
     const { error } = await supabase
@@ -129,6 +143,12 @@ export default function AdminPage() {
           <div className="text-right">
             <p className="text-xs text-[#888]">Status: {liveStatus}</p>
             <p className="text-xs text-[#d4af37]">{orders.length} pesanan aktif</p>
+            <button
+              onClick={handleLogout}
+              className="px-4 py-2 text-sm font-semibold border border-[#d4af37] text-[#d4af37] rounded hover:bg-[#d4af37] hover:text-[#0a0a0a] transition"
+            >
+              Logout
+            </button>
           </div>
         </div>
 
