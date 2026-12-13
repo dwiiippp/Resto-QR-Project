@@ -44,7 +44,9 @@ export function calculateCartTotal(cart: CartState): number {
 }
 
 export function formatPrice(value: number): string {
-  return `Rp ${value.toLocaleString('id-ID')}`;
+  // Prices stored as cents in database (e.g., 4500000 = Rp 45,000)
+  const rupiah = Math.round(value / 100);
+  return `Rp ${rupiah.toLocaleString('id-ID')}`;
 }
 
 export function renderCart(cart: CartState): string {

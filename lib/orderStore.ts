@@ -45,15 +45,43 @@ export class OrderStore {
     this.useMemory = useMemory || !process.env.NEXT_PUBLIC_SUPABASE_URL;
   }
 
+  private async resolveMenuItems(menuItemIds: string[]): Promise<Map<string, any>> {
+    const result = new Map<string, any>();
+
+    if (this.useMemory) {
+      for (const id of menuItemIds) {
+        const item = getMenuItemById(id);
+        if (item) result.set(id, item);
+      }
+      return result;
+    }
+
+    const { data, error } = await supabase
+      .from('menu_items')
+      .select('*')
+      .eq('restaurant_id', this.restaurantId)
+      .in('id', menuItemIds);
+
+    if (!error && data) {
+      for (const item of data) {
+        result.set(item.id, { ...item, available: item.available !== false });
+      }
+    }
+
+    return result;
+  }
+
   async createOrder(input: CreateOrderInput): Promise<Order> {
     if (input.items.length === 0) {
       throw new Error('Order must contain at least one item');
     }
 
-    // Calculate total
+    // Calculate total using the real menu (DB in production, mock in memory mode)
+    const menuItems = await this.resolveMenuItems(input.items.map((i) => i.menuItemId));
+
     let total = 0;
     for (const item of input.items) {
-      const menuItem = getMenuItemById(item.menuItemId);
+      const menuItem = menuItems.get(item.menuItemId);
       if (!menuItem) {
         throw new Error(`Unknown menu item: ${item.menuItemId}`);
       }

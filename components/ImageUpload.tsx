@@ -53,12 +53,26 @@ export function ImageUpload({ restaurantId, folder = 'menu', onUpload, currentUr
   };
 
   return (
-    <div className="space-y-3">
-      {preview && (
-        <div className="relative w-40 h-40 rounded-lg overflow-hidden border border-[#333333]">
-          <img src={preview} alt="Preview" className="w-full h-full object-cover" />
-        </div>
-      )}
+    <div className="space-y-2">
+      <div
+        onClick={() => inputRef.current?.click()}
+        className="w-20 h-20 rounded border border-[#333333] overflow-hidden bg-[#2a2a2a] cursor-pointer hover:border-[#d4af37] transition group relative"
+      >
+        {preview ? (
+          <>
+            <img src={preview} alt="Preview" className="w-full h-full object-cover" />
+            {uploading && (
+              <div className="absolute inset-0 bg-black/60 flex items-center justify-center">
+                <div className="w-5 h-5 border-2 border-[#d4af37] border-t-transparent rounded-full animate-spin"></div>
+              </div>
+            )}
+          </>
+        ) : (
+          <div className="w-full h-full flex items-center justify-center text-[#888] text-xs group-hover:text-[#d4af37] transition">
+            {uploading ? '...' : '+ Add'}
+          </div>
+        )}
+      </div>
 
       <input
         ref={inputRef}
@@ -68,17 +82,7 @@ export function ImageUpload({ restaurantId, folder = 'menu', onUpload, currentUr
         className="hidden"
       />
 
-      <button
-        type="button"
-        onClick={() => inputRef.current?.click()}
-        disabled={uploading}
-        className="px-4 py-2 bg-[#2a2a2a] border border-[#333333] rounded-md text-[#f5f5f5] hover:bg-[#333333] disabled:opacity-50 transition"
-      >
-        {uploading ? 'Uploading...' : preview ? 'Change Image' : 'Upload Image'}
-      </button>
-
-      {error && <p className="text-sm text-[#f87171]">{error}</p>}
-      <p className="text-xs text-[#888]">PNG, JPG, WEBP, GIF. Max 5MB.</p>
+      {error && <p className="text-xs text-[#f87171]">{error}</p>}
     </div>
   );
 }
