@@ -3,10 +3,23 @@
 import { useState, useEffect, useRef } from 'react';
 import { useRouter } from 'next/navigation';
 import { supabase } from '@/lib/supabase';
+import { fetchMenuItems } from '@/lib/menu';
 import { 
   Clock, DollarSign, LogOut, ChefHat, AlertCircle, 
   CheckCircle, Package, Loader2, Menu as MenuIcon
 } from 'lucide-react';
+
+interface OrderItem {
+  id: string;
+  order_id: string;
+  menu_item_id: string;
+  quantity: number;
+  menu_items?: {
+    id: string;
+    name: string;
+    price: number;
+  };
+}
 
 interface Order {
   id: string;
@@ -17,6 +30,7 @@ interface Order {
   paid: boolean;
   total: number;
   created_at: string;
+  order_items?: OrderItem[];
 }
 
 interface Table {
@@ -49,6 +63,7 @@ export default function CashierPage() {
   const [restaurantId, setRestaurantId] = useState<string>('');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [nowTick, setNowTick] = useState(Date.now());
+  const [menuItemsMap, setMenuItemsMap] = useState<Map<string, any>>(new Map());
   const channelRef = useRef<any>(null);
 
   const tableMap: Record<string, number> = tables.reduce((acc, t) => ({ ...acc, [t.id]: t.table_number }), {});
@@ -72,8 +87,15 @@ export default function CashierPage() {
           const { data: tableData } = await supabase.from('tables').select('id, table_number').eq('restaurant_id', restData.id);
           if (tableData) setTables(tableData);
 
-          const { data: orderData } = await supabase.from('orders').select('*').eq('restaurant_id', restData.id).order('created_at', { ascending: false });
+          const { data: orderData } = await supabase.from('orders').select(`
+  *,
+  order_items (*)
+`).eq('restaurant_id', restData.id).order('created_at', { ascending: false });
           if (orderData) setOrders(orderData);
+
+          const menuItems = await fetchMenuItems(restData.id);
+          const menuMap = new Map(menuItems.map(item => [item.id, item]));
+          setMenuItemsMap(menuMap);
         }
       } catch (err) {
         setError('Failed to load orders');
@@ -262,7 +284,28 @@ export default function CashierPage() {
                   </div>
                 </div>
 
-                <div className="border-t border-[#333333]/50 pt-4">
+                {/* Order Items */}
+                {order.order_items && order.order_items.length > 0 && (
+                  <div className="border-t border-[#333333]/50 pt-4 mt-4">
+                    <p className="text-xs text-[#888] uppercase tracking-wider font-semibold mb-3">Items</p>
+                    <div className="space-y-2">
+                      {order.order_items.map((item, idx) => {
+                        const menuItem = menuItemsMap.get(item.menu_item_id);
+                        return (
+                          <div key={idx} className="flex justify-between items-center px-3 py-2 bg-[#0a0a0a]/50 rounded-lg border border-[#333333]/30">
+                            <div>
+                              <p className="text-sm font-semibold text-[#f5f5f5]">{menuItem?.name || 'Unknown Item'}</p>
+                              <p className="text-xs text-[#888]">Qty: {item.quantity}</p>
+                            </div>
+                            <p className="text-sm font-bold text-[#d4af37]">{menuItem ? formatRp(menuItem.price * item.quantity) : '—'}</p>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+
+                <div className="border-t border-[#333333]/50 pt-4 mt-4">
                   <p className="text-xs text-[#888] uppercase tracking-wider font-semibold mb-3">Update Status</p>
                   <div className="flex flex-wrap gap-2">
                     {(['pending', 'preparing', 'ready', 'served'] as const).map(newStatus => (

@@ -1,0 +1,39 @@
+
+> qr-pos-restaurant@1.0.0 build
+> next build
+
+  Γû▓ Next.js 14.2.35
+  - Environments: .env.local
+
+   Creating an optimized production build ...
+ Γ£ô Compiled successfully
+   Linting and checking validity of types ...
+   Collecting page data ...
+   Generating static pages (0/9) ...
+   Generating static pages (2/9) 
+   Generating static pages (4/9) 
+   Generating static pages (6/9) 
+ Γ£ô Generating static pages (9/9)
+   Finalizing page optimization ...
+   Collecting build traces ...
+
+Route (app)                              Size     First Load JS
+Γöî Γùï /                                    11 kB           171 kB
+Γö£ Γùï /_not-found                          873 B          88.2 kB
+Γö£ Γùï /admin                               6.98 kB         167 kB
+Γö£ Γùï /admin/login                         2.68 kB         163 kB
+Γö£ ╞Æ /api/auth/login                      0 B                0 B
+Γö£ Γùï /cashier                             4.3 kB          165 kB
+Γö£ ╞Æ /table/[id]                          4.78 kB         165 kB
+Γöö Γùï /test-redirect                       541 B          87.9 kB
++ First Load JS shared by all            87.3 kB
+  Γö£ chunks/117-13247f0b4bb231d9.js       31.7 kB
+  Γö£ chunks/fd9d1056-1eecee4be4cc9813.js  53.6 kB
+  Γöö other shared chunks (total)          1.95 kB
+
+
+╞Æ Middleware                             89 kB
+
+Γùï  (Static)   prerendered as static content
+╞Æ  (Dynamic)  server-rendered on demand
+

@@ -1,7 +1,7 @@
 import { getServiceClient } from '../lib/supabase';
 import QRCode from 'qrcode';
 
-const APP_URL = process.env.NEXT_PUBLIC_APP_URL || 'http://localhost:3000';
+const APP_URL = process.env.NEXT_PUBLIC_APP_URL || 'https://qr-pos-restaurant.vercel.app';
 
 const MENU = [
   { name: 'Nasi Goreng Spesial', description: 'Fried rice with egg, chicken, and prawn crackers', price: 4500000, category: 'Main Course' },
